@@ -4,19 +4,19 @@ Sonora turns the sound playing on your Linux desktop into a live visualizer. You
 
 ![English Visualizer dashboard showing the eight live style previews, palette choices and a larger ring preview](docs/images/visualizer.png)
 
-*The screenshots show Sonora 0.7.0 in English. The visualizer and lyrics examples use demo audio and sample lyrics.*
+*The dashboard shows Sonora 0.8.0 in English. The lyrics and connection examples show version 0.7.0. The visualizer and lyrics examples use demo audio and sample lyrics.*
 
 ## Install Sonora
 
-1. On Debian, Ubuntu or Pop!_OS, download [the 0.7.0 Debian installer](https://github.com/niklasptrs/sonora/releases/tag/v0.7.0) or build `sonora_0.7.0_all.deb`. If you have the source folder, run `./package.sh` inside it. The script writes the package one directory above the source folder.
+1. On Debian, Ubuntu or Pop!_OS, build the 0.8.0 installer by running `./package.sh` in the source folder. The script writes the package one directory above the source folder.
 2. From the directory containing the package, run the following command. APT installs the GTK, audio capture and WebSocket dependencies and upgrades an existing Sonora package in place.
 
    ```sh
-   sudo apt install ./sonora_0.7.0_all.deb
+   sudo apt install ./sonora_0.8.0_all.deb
    ```
 
 3. Launch **Sonora** from the application menu, or run `sonora` in a terminal within your graphical session.
-4. Click **English** near the bottom of the left sidebar. The interface changes immediately. Click **Deutsch** to switch back. Sonora remembers your choice when you reopen it.
+4. Open **App-Menü** at the bottom of the sidebar and choose **Language: English**. The interface changes immediately. Choose **App menu → Sprache: Deutsch** to switch back. Sonora remembers your choice when you reopen it.
 5. Start a song in a desktop music player. Open **Now playing** to check the track and **Visualizer** to see the output respond. To try the visuals with synthetic audio, close Sonora and run `sonora --demo`.
 
 ### Run from source
@@ -52,7 +52,7 @@ Sonora passes a new key to Soloist through standard input. Soloist stores the ke
 | **Settings → Audio → MPRIS player** | Selects a running desktop player. Automatic selection prefers Spotify among available MPRIS players. A connected, signed-in Soloist takes priority. |
 | **Settings → Audio → Audio source** | Selects the signal that drives the visuals independently of the player controls. Leave it empty for the default output monitor. After changing audio outputs, click **Reconnect audio**. Use `pactl list short sources` to list available source names. |
 | **Connections** | Controls Soloist volume, seeking, shuffle and repeat. Paste a Spotify track or playlist URI to play it or add it to the queue. **Load queue** requests up to 80 upcoming entries. |
-| **Visualizer → Style** | Choose Bars, Mirror, Blocks, Ring, Halo, Waveform, Aurora or Album Stage. Each tile previews the same audio. Album Stage pairs the visualization with artwork and lyrics. |
+| **Visualizer → Style & colour** | Choose Bars, Mirror, Blocks, Ring, Halo, Waveform, Aurora or Album Stage. Each tile previews the same audio. Album Stage pairs the visualization with artwork and lyrics. |
 | **Color and details** | Select a palette, sample colors from the album art or choose an accent. Density controls the number of rays. Sensitivity changes their response to sound, decay controls their fall after a beat, and glow changes the lighting around them. |
 | **Settings → Fullscreen** | Choose a separate style, palette and background for fullscreen and decide whether to show synced lyrics. The Dashboard choice follows the main visualizer. |
 | **Desktop clock** | Opens a separate clock. Choose Digital, Stacked, Minimal, Analog or Words in **Settings → Appearance**. |
@@ -60,7 +60,7 @@ Sonora passes a new key to Soloist through standard input. Soloist stores the ke
 
 ### Use the desktop ring
 
-- Toggle **Visualizer → Desktop scene → Show desktop ring** to turn the ring on or off. Sonora saves this setting. The track card, desktop lyrics and screen-edge glow have independent switches.
+- Toggle **Visualizer → Desktop → Desktop scene → Show desktop ring** to turn the ring on or off. Sonora saves this setting. The track card, desktop lyrics and screen-edge glow have independent switches.
 - **Drag** the ring to move it. **Click** to toggle the track card, **double-click** to cycle styles, and **right-click** to open ring options. Hover for playback controls or drag the resize handle.
 - Choose **Small**, **Medium**, **Large** or **Wide** under **Size**. The ring remembers a position for each size. **Full-width banner** spans the current monitor. **Reset position** brings the ring back to the center.
 - Select a window layer to keep the ring above other windows, show it as a normal window or place it on the desktop. Layer support depends on the X11 window manager or Wayland compositor. **Lock widget** and **Let clicks pass through** are useful over other apps. Use the dashboard to regain mouse interaction.
@@ -80,13 +80,14 @@ Sonora passes a new key to Soloist through standard input. Soloist stores the ke
 
 **Online lookup.** Enter a contact email or project URL and click **Find lyrics for this track**. This sends the track information and your contact to LRCLIB. Sonora saves the contact locally. Clear the field to remove it. Enable **Look up lyrics when the track changes** to repeat lookups for the current session. Coverage and the availability of timed lyrics depend on the song.
 
-**Animation and placement.** Choose Fade, Rise, Word reveal, Slide, Spring or Static. Use **Timing offset (s)** if lines appear early or late. Under **Visualizer → Desktop scene**, enable **Floating desktop lyrics** and adjust font size, line width and alignment. Enhanced LRC word timestamps enable word highlighting in supported layouts.
+**Animation and placement.** Choose Fade, Rise, Word reveal, Slide, Spring or Static. Use **Timing offset (s)** if lines appear early or late. Under **Visualizer → Desktop → Desktop scene**, enable **Floating desktop lyrics** and adjust font size, line width and alignment. Enhanced LRC word timestamps enable word highlighting in supported layouts.
 
 ## Shortcuts and closing the app
 
 | Shortcut | Action |
 | --- | --- |
-| Space | Play or pause |
+| Ctrl+1 through Ctrl+5 | Open Visualizer, Now playing, Lyrics, Connections or Settings |
+| Space | Play or pause, or activate the focused button |
 | Left / Right | Previous / next track |
 | V / C | Cycle style / palette |
 | F / Esc | Toggle fullscreen / leave fullscreen |

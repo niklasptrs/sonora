@@ -683,13 +683,26 @@ progressbar progress { background: #a7f3d0; border: none; min-height: 3px; }
 separator { background: #26363d; min-height: 1px; }
 popover { background: #101b22; color: #e5eeed; border: 1px solid #38534d; border-radius: 12px; }
 window { background: #0a0a0e; color: #ededf3; }
-.sidebar { background: #0d0d11; border-right-color: #24242d; padding: 24px 12px 18px; }
-.brand { color: #ededf3; font-size: 22px; }
+.sidebar { background: #131219; border-right-color: #302c38; padding: 18px 8px 12px; }
+.brand { color: #f3edff; font-size: 23px; }
+.brand-icon { color: #cc9bff; }
+.sidebar separator { background: #302d39; margin: 8px 5px; }
 .subtitle { color: #91919e; }
 button { background: #15151c; color: #e3e3ec; border-color: #2b2b36; }
 button:hover { background: #23212e; border-color: #775294; }
 button:checked, button.suggested-action, button.play { background: #a855f7; color: #ffffff; border-color: #b366ff; }
-button.nav:checked { background: #24232c; color: #ffffff; border-color: transparent; }
+button.nav { color: #c8c3d2; border-radius: 9px; padding: 10px 12px; }
+button.nav:hover { background: #24212c; color: #ffffff; }
+button.nav:checked { background: #30223f; color: #f3e5ff; border-color: #564067; }
+button.nav:checked image { color: #dbb2ff; }
+button.nav:focus, notebook tab:focus { outline: 2px solid #d5b3fa; outline-offset: -3px; }
+notebook header tab label { color: #b6aebe; }
+notebook header tab:checked label { color: #f5eaff; }
+notebook tab:checked { box-shadow: inset 0 -2px #bf87ff; }
+.card { background: #17151e; border-color: #342f3d; }
+popover, menu { background: #1c1922; color: #f2ecf7; border-color: #453b50; }
+menuitem { padding: 7px 12px; }
+menuitem:hover { background: #392b45; }
 .inspector, .controls, .header { background: #101015; border-color: #25252f; }
 .section-title { color: #ededf3; }
 entry, textview text { background: #121218; color: #e3e3ec; border-color: #30303a; }
@@ -767,45 +780,70 @@ class App(Gtk.Window):
         self.sidebar.get_style_context().add_class('sidebar')
         self.sidebar_scroll = Gtk.ScrolledWindow()
         self.sidebar_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        self.sidebar_scroll.set_min_content_width(184)
         self.sidebar_scroll.add(self.sidebar)
         root.pack_start(self.sidebar_scroll, False, False, 0)
-        brand = Gtk.Label(label='sonora', xalign=0, margin_start=12, margin_bottom=4)
-        brand.get_style_context().add_class('brand')
+        self.sidebar_labels = []
+        self.compact_sidebar = None
+
+        def sidebar_row(icon, caption):
+            row = Gtk.Box(spacing=10)
+            row.pack_start(Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.BUTTON), False, False, 0)
+            label = Gtk.Label(label=caption, xalign=0)
+            row.pack_start(label, False, False, 0)
+            self.sidebar_labels.append(label)
+            return row
+
+        brand = sidebar_row('audio-speakers-symbolic', 'sonora')
+        brand.set_margin_start(12)
+        brand.set_margin_bottom(16)
+        brand.get_children()[0].get_style_context().add_class('brand-icon')
+        brand.get_children()[1].get_style_context().add_class('brand')
         self.sidebar.pack_start(brand, False, False, 0)
-        tagline = Gtk.Label(label='SOUND IN MOTION', xalign=0, margin_start=13, margin_bottom=35)
-        tagline.get_style_context().add_class('eyebrow')
-        self.sidebar.pack_start(tagline, False, False, 0)
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=160)
         self.nav_buttons = {}
         self.nav_handlers = {}
-        for name, label in [('visualizer', 'Visualizer'), ('player', 'Jetzt läuft'), ('lyrics', 'Lyrics'), ('soloist', 'Verbindungen'), ('settings', 'Einstellungen')]:
-            button = Gtk.ToggleButton(label=label)
-            button.set_halign(Gtk.Align.FILL)
+        destinations = (
+            ('visualizer', 'Visualizer', 'view-grid-symbolic'),
+            ('player', 'Jetzt läuft', 'media-playback-start-symbolic'),
+            ('lyrics', 'Lyrics', 'view-list-symbolic'),
+            ('soloist', 'Verbindungen', 'network-wired-symbolic'),
+            ('settings', 'Einstellungen', 'preferences-system-symbolic'),
+        )
+        self.nav_captions = {}
+        for name, label, icon in destinations:
+            if name == 'soloist':
+                self.sidebar.pack_start(Gtk.Separator(), False, False, 0)
+            button = Gtk.ToggleButton()
+            button.add(sidebar_row(icon, label))
             button.get_style_context().add_class('nav')
             self.nav_handlers[name] = button.connect('clicked', self.select_page, name)
             self.nav_buttons[name] = button
+            self.nav_captions[button] = label
             self.sidebar.pack_start(button, False, False, 0)
-        spacer = Gtk.Box(vexpand=True)
-        self.sidebar.pack_start(spacer, True, True, 0)
-        for label, action in [('Desktop-Kreis', self.open_widget), ('Desktop-Uhr', self.open_clock)]:
-            button = self.button(label, action)
-            button.get_style_context().add_class('flat')
-            self.sidebar.pack_start(button, False, False, 0)
-        self.language_button = self.button('', self.switch_language)
-        self.sidebar.pack_start(self.language_button, False, False, 0)
-        note = Gtk.Label(label='SPACE  Play / Pause\nF  Vollbild    V / C  Look', xalign=0, margin_start=12, margin_top=22)
-        note.get_style_context().add_class('subtitle')
-        self.sidebar.pack_end(note, False, False, 4)
+        self.sidebar.pack_start(Gtk.Box(), True, True, 0)
+        self.sidebar.pack_start(Gtk.Separator(), False, False, 0)
+        self.tools_button = Gtk.MenuButton()
+        self.tools_button.add(sidebar_row('open-menu-symbolic', 'App-Menü'))
+        self.tools_button.get_style_context().add_class('nav')
+        self.app_menu = Gtk.Menu()
+        for caption, action in (('Desktop-Kreis öffnen', self.open_widget), ('Desktop-Uhr öffnen', self.open_clock)):
+            item = Gtk.MenuItem(label=caption)
+            item.connect('activate', action)
+            self.app_menu.append(item)
+        self.app_menu.append(Gtk.SeparatorMenuItem())
+        self.language_button = Gtk.MenuItem()
+        self.language_button.connect('activate', self.switch_language)
+        self.app_menu.append(self.language_button)
+        self.app_menu.show_all()
+        self.tools_button.set_popup(self.app_menu)
+        self.sidebar.pack_start(self.tools_button, False, False, 0)
+        self.connect('configure-event', self.resize_sidebar)
         root.pack_start(self.stack, True, True, 0)
         player = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         header = Gtk.Box(spacing=15)
         header.get_style_context().add_class('header')
         self.player_header = header
         heading = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
-        eyebrow = Gtk.Label(label='DEIN SOUND. DEIN MOMENT.', xalign=0)
-        eyebrow.get_style_context().add_class('eyebrow')
-        heading.pack_start(eyebrow, False, False, 0)
         title = Gtk.Label(label='Jetzt läuft', xalign=0)
         title.get_style_context().add_class('title')
         heading.pack_start(title, False, False, 0)
@@ -883,7 +921,26 @@ class App(Gtk.Window):
                 window.queue_draw()
         if self.widget_window:
             self.ui.apply(self.widget_window.options)
-        self.language_button.set_label('Deutsch' if self.ui.english else 'English')
+        self.ui.apply(self.app_menu)
+        for index, (button, caption) in enumerate(self.nav_captions.items(), 1):
+            title = self.ui.text(caption)
+            button.get_accessible().set_name(title)
+            modifier = 'Ctrl' if self.ui.english else 'Strg'
+            button.set_tooltip_text(f'{title} ({modifier}+{index})')
+        title = self.ui.text('App-Menü')
+        self.tools_button.get_accessible().set_name(title)
+        self.tools_button.set_tooltip_text(title)
+        self.language_button.set_label('Sprache: Deutsch' if self.ui.english else 'Language: English')
+
+    def resize_sidebar(self, _, allocation):
+        compact = allocation.width < 1050
+        if compact == self.compact_sidebar:
+            return
+        self.compact_sidebar = compact
+        self.sidebar_scroll.set_size_request(64 if compact else 184, -1)
+        for label in self.sidebar_labels:
+            label.set_no_show_all(compact)
+            label.set_visible(not compact)
 
     def switch_language(self, *_):
         self.ui.toggle()
@@ -1047,7 +1104,7 @@ class App(Gtk.Window):
             self.auto_lyrics_track = None
             if button.get_active():
                 try:
-                    self.lyrics_client = LyricsClient('Sonora/0.7.0 (' + contact.get_text().strip() + ')')
+                    self.lyrics_client = LyricsClient('Sonora/0.8.0 (' + contact.get_text().strip() + ')')
                     self.lyrics_contact = contact.get_text().strip()
                 except LyricsError as exc:
                     button.set_active(False)
@@ -1120,7 +1177,7 @@ class App(Gtk.Window):
             return
         try:
             if contact != self.lyrics_contact or self.lyrics_client is None:
-                self.lyrics_client = LyricsClient('Sonora/0.7.0 ('+contact+')')
+                self.lyrics_client = LyricsClient('Sonora/0.8.0 ('+contact+')')
                 self.lyrics_contact = contact
         except LyricsError as exc:
             self.ui.message(self.lyrics_status, str(exc))
@@ -1885,10 +1942,18 @@ class App(Gtk.Window):
     def key(self, _, event):
         if isinstance(self.get_focus(), (Gtk.Editable, Gtk.TextView, Gtk.Scale, Gtk.ComboBox)):
             return False
+        state = event.state & Gtk.accelerator_get_default_mod_mask()
+        if (not self.full and not event.state & Gdk.ModifierType.MOD5_MASK
+                and state == Gdk.ModifierType.CONTROL_MASK
+                and Gdk.KEY_1 <= event.keyval <= Gdk.KEY_5):
+            self.stack.set_visible_child_name(tuple(self.nav_buttons)[event.keyval - Gdk.KEY_1])
+            return True
         if event.state & (Gdk.ModifierType.MOD5_MASK | Gdk.ModifierType.MOD1_MASK |
                           Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SUPER_MASK):
             return False
         key = (Gdk.keyval_name(event.keyval) or '').lower()
+        if key == 'space' and isinstance(self.get_focus(), Gtk.Button):
+            return False
         commands = {'space': 'PlayPause', 'left': 'Previous', 'right': 'Next'}
         if key in commands:
             self.control(commands[key])

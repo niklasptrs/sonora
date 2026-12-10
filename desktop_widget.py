@@ -88,7 +88,7 @@ class CircleOptions(Gtk.Window):
         size = ring.get_allocated_width()
         monitor = self.get_display().get_monitor_at_window(ring.get_window())
         area = monitor.get_workarea()
-        width, height = 340, min(710, area.height-24)
+        width, height = 350, min(520, area.height-24)
         # Attach the panel to the circle's side, then keep every control on screen.
         right = x+int(size*.66)
         if right+width > area.x+area.width-12:
@@ -253,9 +253,19 @@ class DesktopRing(Gtk.Window):
         heading = Gtk.Label(xalign=0)
         heading.set_markup('<b>Dein Desktop-Kreis</b>')
         box.pack_start(heading, False, False, 0)
-        hint = Gtk.Label(label='Klick auf den Ring: Titelkarte · Doppelklick: nächster Stil · Ziehen: verschieben', xalign=0, wrap=True)
-        hint.set_max_width_chars(34)
-        box.pack_start(hint, False, False, 0)
+        notebook = Gtk.Notebook(scrollable=True, show_border=False)
+        box.pack_start(notebook, True, True, 0)
+
+        def tab(title):
+            content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin=8)
+            scroll = Gtk.ScrolledWindow()
+            scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+            scroll.add(content)
+            notebook.append_page(scroll, Gtk.Label(label=title))
+            return content
+
+        appearance = tab('Darstellung')
+        window = tab('Fenster')
         for title, key, low, high, step in (
             ('Breite', 'widget_width', 150, 2560, 10),
             ('Höhe', 'widget_height', 150, 1440, 10),
@@ -264,11 +274,12 @@ class DesktopRing(Gtk.Window):
             ('Leuchten', 'glow', 0, 1, .05),
             ('Deckkraft', 'opacity', .2, 1, .05),
         ):
+            page = window if key in ('widget_width', 'widget_height') else appearance
             row = Gtk.Box(spacing=8)
             row.pack_start(Gtk.Label(label=title, xalign=0), True, True, 0)
             value = Gtk.Label(xalign=1)
             row.pack_end(value, False, False, 0)
-            box.pack_start(row, False, False, 0)
+            page.pack_start(row, False, False, 0)
             scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, low, high, step)
             scale.set_draw_value(False)
             def changed(widget, field=key, output=value):
@@ -278,14 +289,14 @@ class DesktopRing(Gtk.Window):
                     self.app.change(field, int(number) if field in ('widget_width', 'widget_height') else number)
             scale.connect('value-changed', changed)
             self._controls[key] = scale
-            box.pack_start(scale, False, False, 0)
+            page.pack_start(scale, False, False, 0)
         palette = Gtk.ComboBoxText()
         for name in PALETTES:
             palette.append(name, name)
         palette.connect('changed', lambda widget: self._change('theme', widget.get_active_id()))
         self._controls['theme'] = palette
-        box.pack_start(Gtk.Label(label='Farbpalette', xalign=0), False, False, 0)
-        box.pack_start(palette, False, False, 0)
+        appearance.pack_start(Gtk.Label(label='Farbpalette', xalign=0), False, False, 0)
+        appearance.pack_start(palette, False, False, 0)
         placement = Gtk.ComboBoxText()
         for name, label in (('Overlay', 'Immer im Vordergrund'),
                             ('Normal', 'Normales Fenster'),
@@ -293,29 +304,27 @@ class DesktopRing(Gtk.Window):
             placement.append(name, label)
         placement.connect('changed', lambda widget: self._change('widget_placement', widget.get_active_id()))
         self._controls['widget_placement'] = placement
-        box.pack_start(Gtk.Label(label='Platzierung', xalign=0), False, False, 0)
-        box.pack_start(placement, False, False, 0)
+        window.pack_start(Gtk.Label(label='Platzierung', xalign=0), False, False, 0)
+        window.pack_start(placement, False, False, 0)
         for text, key in (('Albumcover im Kreis', 'widget_cover'),
                           ('Widget sperren', 'widget_locked'),
                           ('Mausklicks durchlassen', 'widget_clickthrough')):
             toggle = Gtk.CheckButton(label=text)
             toggle.connect('toggled', lambda widget, field=key: self._change(field, widget.get_active()))
             self._controls[key] = toggle
-            box.pack_start(toggle, False, False, 0)
+            page = appearance if key == 'widget_cover' else window
+            page.pack_start(toggle, False, False, 0)
         click_hint = Gtk.Label(label='Gesperrt oder durchlässig: Mausklicks gehen an das Fenster dahinter. Im Dashboard wieder entsperren.',
                                xalign=0, wrap=True)
         click_hint.set_max_width_chars(34)
-        box.pack_start(click_hint, False, False, 0)
+        window.pack_start(click_hint, False, False, 0)
         row = Gtk.Box(spacing=8)
         for text, callback in (('Zentrieren', self.center), ('Dashboard', self._dashboard), ('Ausblenden', lambda *_: self.app.change('ring_enabled', False))):
             button = Gtk.Button(label=text)
             button.connect('clicked', callback)
             row.pack_start(button, True, True, 0)
         box.pack_start(row, False, False, 0)
-        scroll = Gtk.ScrolledWindow()
-        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        scroll.add(box)
-        self.options.add(scroll)
+        self.options.add(box)
         protect_settings_from_scroll(box)
 
     def _change(self, key, value):

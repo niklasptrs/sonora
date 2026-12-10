@@ -252,5 +252,10 @@
   "LRCLIB-Antwort ist zu groß (maximal 1 MiB).": "LRCLIB response exceeds 1 MiB.",
   "Ungültige LRCLIB-Antwort.": "Invalid response from LRCLIB.",
   "Ungültige Lyrics-Daten in der LRCLIB-Antwort.": "LRCLIB returned invalid lyrics.",
-  "LRCLIB-Anfrage fehlgeschlagen (HTTP ": "LRCLIB request failed (HTTP "
+  "LRCLIB-Anfrage fehlgeschlagen (HTTP ": "LRCLIB request failed (HTTP ",
+  "Stil & Farbe": "Style & colour",
+  "Desktop-Uhr öffnen": "Open desktop clock",
+  "Fenster": "Window",
+  "App-Menü": "App menu",
+  "RING": "RING"
 }

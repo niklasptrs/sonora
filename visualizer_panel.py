@@ -11,11 +11,11 @@ import cairo
 
 PANEL_CSS = b'''
 .visualizer-panel { background: #0b0b0f; color: #ececf1; }
-.visualizer-editor { padding: 26px 24px 36px; }
+.visualizer-editor { padding: 22px 18px 10px; }
 .visualizer-preview-rail { padding: 24px 20px; border-left: 1px solid #232329; background: #0e0e12; }
-.visualizer-title { font-size: 21px; font-weight: 700; color: #eeeeF4; }
-.visualizer-section { font-size: 10px; font-weight: 700; letter-spacing: 1.6px; color: #777780; margin-top: 24px; }
-.visualizer-hint { font-size: 12px; color: #909098; }
+.visualizer-title { font-size: 24px; font-weight: 700; color: #eeeeF4; }
+.visualizer-section { font-size: 10px; font-weight: 700; letter-spacing: 1.6px; color: #c2accf; margin-top: 15px; }
+.visualizer-hint { font-size: 12px; color: #adaab8; }
 button.visualizer-tile, button.visualizer-theme, .visualizer-detail { background: #141419; border: 1px solid #292930; border-radius: 13px; box-shadow: none; color: #ededf3; }
 button.visualizer-tile { padding: 8px; }
 button.visualizer-theme { padding: 7px; }
@@ -120,14 +120,22 @@ class VisualizerPanel(Gtk.Box):
         provider.load_from_data(PANEL_CSS)
         Gtk.StyleContext.add_provider_for_screen(self.get_screen(), provider,
                                                 Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION+2)
-        editor = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=9)
-        editor.get_style_context().add_class('visualizer-editor')
-        scroll = Gtk.ScrolledWindow()
-        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        scroll.add(editor)
-        self.pack_start(scroll, True, True, 0)
-        editor.pack_start(_label('WIDGETS', 'visualizer-hint'), False, False, 0)
-        editor.pack_start(_label('Visualizer', 'visualizer-title'), False, False, 2)
+        workspace = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        workspace.get_style_context().add_class('visualizer-editor')
+        self.pack_start(workspace, True, True, 0)
+        workspace.pack_start(_label('Visualizer', 'visualizer-title'), False, False, 0)
+        notebook = Gtk.Notebook(scrollable=True, show_border=False)
+        workspace.pack_start(notebook, True, True, 0)
+
+        def tab(caption):
+            content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=9, margin_end=8, margin_bottom=12)
+            scroll = Gtk.ScrolledWindow()
+            scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+            scroll.add(content)
+            notebook.append_page(scroll, Gtk.Label(label=caption))
+            return content
+
+        editor = tab('Stil & Farbe')
         self._section(editor, 'STIL', 'Jede Vorschau reagiert live auf deine Musik.')
         grid = self._flow(2, 4, 10)
         for name in styles:
@@ -166,7 +174,8 @@ class VisualizerPanel(Gtk.Box):
         custom_row.pack_start(colour, False, False, 0)
         custom_row.pack_start(_label('Eigene Farbe', 'visualizer-hint'), False, False, 0)
         editor.pack_start(custom_row, False, False, 0)
-        self._section(editor, 'DETAILS')
+        editor = tab('Darstellung')
+        self._section(editor, 'RING')
         self._scale(editor, 'Dichte', 'density', 16, 128, 1, lambda value: '%d Strahlen' % value)
         self._scale(editor, 'Hintergrundfläche', 'backdrop', 0, 1, .02, self._percent)
         self._scale(editor, 'Leuchten', 'glow', 0, 1, .02, self._percent)
@@ -177,6 +186,7 @@ class VisualizerPanel(Gtk.Box):
         editor.pack_start(_label('Titel- und Cover-Layout', 'visualizer-detail-title'), False, False, 3)
         editor.pack_start(app.combo(('Compact', 'Centred', 'Cover', 'Text only'),
                                     app.settings['layout'], 'layout'), False, False, 0)
+        editor = tab('Desktop')
         self._section(editor, 'DESKTOP-SZENE')
         self._toggle(editor, 'Desktop-Ring anzeigen', 'ring_enabled')
         self._toggle(editor, 'Lichtspuren bei Bassimpulsen', 'trails')

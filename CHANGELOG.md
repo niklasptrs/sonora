@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.8.0
+
+- Navigate between dashboard pages using the sidebar or Ctrl+1 through Ctrl+5. Narrow windows use an icon sidebar.
+- Open desktop tools and switch languages from the app menu.
+- Find visualizer and ring controls in dedicated tabs with independently scrollable settings.
+
 ## 0.7.1
 
 - Spread live frequency bands around the full Orbit ring for a more balanced response.
