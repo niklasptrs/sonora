@@ -15,7 +15,7 @@ configured = os.environ.get('XDG_DATA_HOME', '')
 data = Path(configured) if configured and Path(configured).is_absolute() else Path.home()/'.local/share'
 target = data/'sonora'
 target.mkdir(parents=True, exist_ok=True)
-for name in ('sonora.py', 'soloist_backend.py', 'soloist_setup.py', 'interface_language.py', 'english.json', 'desktop_settings.py', 'lyrics.py', 'audio_engine.py', 'desktop_widget.py', 'scene_media.py', 'scene_windows.py', 'visualizer_panel.py', 'run.sh'):
+for name in ('sonora.py', 'soloist_backend.py', 'soloist_setup.py', 'interface_language.py', 'english.json', 'desktop_settings.py', 'lyrics.py', 'audio_engine.py', 'desktop_widget.py', 'scene_media.py', 'scene_windows.py', 'visualizer_panel.py', 'effects.py', 'studio.py', 'services.py', 'run.sh'):
     source, destination = base/name, target/name
     if source.resolve() != destination.resolve():
         shutil.copy2(source, destination)

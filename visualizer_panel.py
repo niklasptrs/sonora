@@ -20,6 +20,7 @@ button.visualizer-tile, button.visualizer-theme, .visualizer-detail { background
 button.visualizer-tile { padding: 8px; }
 button.visualizer-theme { padding: 7px; }
 button.visualizer-tile:hover, button.visualizer-theme:hover { background: #1b1b22; border-color: #585164; }
+button.visualizer-tile:checked { background: #261b39; border-color: #b572ff; }
 button.visualizer-tile.selected, button.visualizer-theme.selected { border: 2px solid #a758f5; padding: 7px; }
 .visualizer-tile-title { font-size: 12px; font-weight: 700; color: #eeeef5; }
 .visualizer-theme-title { font-size: 10px; color: #a0a0aa; }
@@ -138,6 +139,11 @@ class VisualizerPanel(Gtk.Box):
         editor = tab('Stil & Farbe')
         self._section(editor, 'STIL', 'Jede Vorschau reagiert live auf deine Musik.')
         grid = self._flow(2, 4, 10)
+        extra = tab('Studio')
+        self._section(extra, 'VISUALIZER')
+        extra_grid = self._flow(2, 4, 10)
+        extra.pack_start(extra_grid, False, False, 0)
+        from desktop_settings import EXTRA_STYLES
         for name in styles:
             tile = Gtk.Button()
             tile.get_style_context().add_class('visualizer-tile')
@@ -149,7 +155,7 @@ class VisualizerPanel(Gtk.Box):
             tile.add(contents)
             tile.connect('clicked', lambda _, style=name: app.change('style', style))
             self.style_buttons[name] = tile
-            grid.add(tile)
+            (extra_grid if name in EXTRA_STYLES else grid).add(tile)
         editor.pack_start(grid, False, False, 0)
         self._section(editor, 'FARBE', 'Sechs Farbwelten, Albumfarben oder dein eigener Akzent.')
         swatches = self._flow(3, 7, 7)
@@ -223,9 +229,10 @@ class VisualizerPanel(Gtk.Box):
             button.connect('clicked', callback)
             actions.pack_start(button, True, True, 0)
         editor.pack_start(actions, False, False, 5)
-        rail = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=17)
-        rail.set_size_request(220, -1)
+        rail = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        rail.set_size_request(226, -1)
         rail.get_style_context().add_class('visualizer-preview-rail')
+        rail.pack_start(_label('LIVE', 'visualizer-section'), False, False, 0)
         large = _desktop_preview(app, visual_factory, themes)
         large.set_size_request(200, 230)
         large.get_style_context().add_class('visualizer-preview')

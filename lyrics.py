@@ -72,6 +72,17 @@ class Lyrics:
             return -1
         return bisect_right(self._times, value) - 1
 
+    def highlight(self, position_ms):
+        index = self.index_at(position_ms)
+        if index < 0:
+            return 0
+        line = self.lines[index]
+        if line.cues:
+            return line.highlighted_bytes(position_ms)
+        end = self.lines[index+1].time_ms if index+1 < len(self.lines) else line.time_ms+3500
+        progress = min(1., (position_ms-line.time_ms)/max(1,end-line.time_ms))
+        return len(line.text[:int(len(line.text)*progress)].encode())
+
     def line_at(self, position_ms):
         index = self.index_at(position_ms)
         return self.lines[index] if index >= 0 else None
@@ -101,6 +112,13 @@ def animated_line(line, position, mode, playing):
             count = 1 + int(elapsed / step)
             text = ' '.join(words[:count]) if count < len(words) else line.text
         return LyricFrame(text)
+    if mode == 'Pop':
+        progress=min(1., elapsed/350)
+        return LyricFrame(line.text, min(1.,progress*6), dy=round(-18*math.sin(progress*math.pi)))
+    if mode == 'Scatter':
+        progress=min(1.,elapsed/480)
+        spacing=' '*round(3*(1-progress))
+        return LyricFrame(spacing.join(line.text),progress,dy=round(-24*(1-progress)))
     if mode == 'Federn':
         t = min(1., elapsed / 620)
         return LyricFrame(line.text, min(1., t*5), dy=round(18*(1-t)**2*math.cos(t*math.tau*1.3)))

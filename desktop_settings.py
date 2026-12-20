@@ -26,8 +26,8 @@ DEFAULT_SETTINGS = dict(
     widget_size=420, widget_cover=False, widget_above=True, widget_x=-1, widget_y=-1,
     ring_enabled=True, widget_placement='Overlay', widget_locked=False, widget_clickthrough=False,
     widget_width=420, widget_height=420, widget_positions={},
-    fullscreen_style='Dashboard', fullscreen_theme='Dashboard',
-    fullscreen_background='Ambient', fullscreen_lyrics=True,
+    fullscreen_style='Dashboard', fullscreen_theme='Album',
+    fullscreen_background='Album', fullscreen_lyrics=True,
     trails=True, edge_glow=False, queue_card=False, detached_lyrics=False,
     lyrics_x=-1, lyrics_y=-1, queue_x=-1, queue_y=-1,
     lyrics_width=460, lyrics_font_size=32, lyrics_align='Links',
@@ -56,6 +56,38 @@ NUMBER_BOUNDS = {
     'widget_width': (150, 2560), 'widget_height': (150, 1440),
     'widget_x': (-32768, 32767), 'widget_y': (-32768, 32767),
 }
+
+
+EXTRA_STYLES = ('Orb', 'Vinyl', 'Waterfall', 'Scope', 'Particles', 'Terrain', 'Meters',
+                'Starfield warp', 'Hex pulse', 'Glitch box', 'Constellations', 'Cymatics')
+CARDS = ('Waves', 'Murmuration', 'Track', 'Cassette', 'CD', 'Neon', 'Fluid',
+         'Stats', 'Calendar', 'Weather', 'System', 'Disk')
+CHOICES['style'] += EXTRA_STYLES
+CHOICES['fullscreen_style'] += EXTRA_STYLES
+CHOICES['lyrics_motion'] += ('Stack', 'Pop', 'Karaoke', 'Scatter')
+CHOICES.update(
+    edge_style=('Glow', 'Spectrum', 'Pulse', 'Comet', 'Prism', 'Dashes', 'Dots', 'Flare',
+                'Ribbon', 'Steps', 'Twin', 'Sweep', 'Echo', 'Ice', 'Embers', 'Rainbow'),
+    wall=('Off', 'Environments', 'Living wallpaper', 'Album backdrop'),
+    pointer=('Off', 'Ribbon', 'Sparks', 'Rings'),
+    fluid=('Liquid', 'Smoke', 'Particles'), system_view=('Meters','Graphs','Rings'),
+    clock_font=('Modern', 'Condensed', 'Serif', 'Mono', 'Handwritten'),
+    clock_date=('Short','Long','Off'), clock_placement=('Normal','Overlay','Desktop'),
+    clock_colour=('Theme','Solid','Gradient'))
+DEFAULT_SETTINGS.update(edge_style='Glow', wall='Off', pointer='Off', span=False, panel_spectrum=False, glass=True,
+    fluid='Liquid', system_view='Meters', clock_font='Modern', clock_date='Short',
+    clock_placement='Normal', clock_colour='Theme', clock_first='#ffffff', clock_last='#998aff',
+    clock_seconds=True, clock_24=True, clock_bold=False, clock_shadow=True, clock_glow=False,
+    clock_spacing=0, clock_scale=1., clock_alpha=1., clock_visible=False,
+    clock_w=360, clock_h=240, pause_covered=True, background_mode=True)
+NUMBER_BOUNDS.update(clock_spacing=(-3,12),clock_scale=(.5,2),clock_alpha=(.1,1),
+                     clock_w=(120,4096),clock_h=(80,2160))
+for kind in (*CARDS, 'clock'):
+    if kind != 'clock':
+        DEFAULT_SETTINGS[kind] = False
+    for axis in ('_x','_y'):
+        DEFAULT_SETTINGS[kind+axis] = -1
+        NUMBER_BOUNDS[kind+axis] = (-32768,32767)
 
 
 class ProfileError(ValueError):
@@ -116,8 +148,8 @@ def validate_settings(settings):
         elif isinstance(default, bool):
             if not isinstance(value, bool):
                 raise ProfileError('Ungültiger Schalter: ' + key)
-        elif key == 'accent':
-            if not isinstance(value, str) or (value and not re.fullmatch(r'#[0-9a-fA-F]{6}', value)):
+        elif key in ('accent', 'clock_first', 'clock_last'):
+            if not isinstance(value, str) or ((value or key != 'accent') and not re.fullmatch(r'#[0-9a-fA-F]{6}', value)):
                 raise ProfileError('Akzentfarbe muss leer oder #RRGGBB sein.')
         elif key in ('player', 'source'):
             if (not isinstance(value, str) or len(value) > 512

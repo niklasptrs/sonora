@@ -4,15 +4,15 @@ Sonora turns the sound playing on your Linux desktop into a live visualizer. You
 
 ![English Visualizer dashboard showing the eight live style previews, palette choices and a larger ring preview](docs/images/visualizer.png)
 
-*The dashboard shows Sonora 0.8.0 in English. The lyrics and connection examples show version 0.7.0. The visualizer and lyrics examples use demo audio and sample lyrics.*
+*Screenshots show Sonora 0.9.0. The visualizer and lyrics examples use demo audio and sample lyrics.*
 
 ## Install Sonora
 
-1. On Debian, Ubuntu or Pop!_OS, build the 0.8.0 installer by running `./package.sh` in the source folder. The script writes the package one directory above the source folder.
+1. On Debian, Ubuntu or Pop!_OS, build the 0.9.0 installer by running `./package.sh` in the source folder. The script writes the package one directory above the source folder.
 2. From the directory containing the package, run the following command. APT installs the GTK, audio capture and WebSocket dependencies and upgrades an existing Sonora package in place.
 
    ```sh
-   sudo apt install ./sonora_0.8.0_all.deb
+   sudo apt install ./sonora_0.9.0_all.deb
    ```
 
 3. Launch **Sonora** from the application menu, or run `sonora` in a terminal within your graphical session.
@@ -50,7 +50,7 @@ Sonora passes a new key to Soloist through standard input. Soloist stores the ke
 | --- | --- |
 | **Now playing** | Shows track information, elapsed time, duration and artwork when the player provides them. Use the transport buttons to pause, resume or skip. |
 | **Settings → Audio → MPRIS player** | Selects a running desktop player. Automatic selection prefers Spotify among available MPRIS players. A connected, signed-in Soloist takes priority. |
-| **Settings → Audio → Audio source** | Selects the signal that drives the visuals independently of the player controls. Leave it empty for the default output monitor. After changing audio outputs, click **Reconnect audio**. Use `pactl list short sources` to list available source names. |
+| **Settings → Audio → Audio source** | Selects the signal that drives the visuals independently of the player controls. Leave it empty for the default output monitor. The default output follows device changes. Choose a running application in **Desktop Studio → System** to isolate one stream. Use `pactl list short sources` to list available source names. |
 | **Connections** | Controls Soloist volume, seeking, shuffle and repeat. Paste a Spotify track or playlist URI to play it or add it to the queue. **Load queue** requests up to 80 upcoming entries. |
 | **Visualizer → Style & colour** | Choose Bars, Mirror, Blocks, Ring, Halo, Waveform, Aurora or Album Stage. Each tile previews the same audio. Album Stage pairs the visualization with artwork and lyrics. |
 | **Color and details** | Select a palette, sample colors from the album art or choose an accent. Density controls the number of rays. Sensitivity changes their response to sound, decay controls their fall after a beat, and glow changes the lighting around them. |
@@ -65,6 +65,14 @@ Sonora passes a new key to Soloist through standard input. Soloist stores the ke
 - Choose **Small**, **Medium**, **Large** or **Wide** under **Size**. The ring remembers a position for each size. **Full-width banner** spans the current monitor. **Reset position** brings the ring back to the center.
 - Select a window layer to keep the ring above other windows, show it as a normal window or place it on the desktop. Layer support depends on the X11 window manager or Wayland compositor. **Lock widget** and **Let clicks pass through** are useful over other apps. Use the dashboard to regain mouse interaction.
 - The optional track card shows the current song and up to three upcoming tracks when Soloist or the MPRIS player supplies a queue. Drag the card or floating lyrics to place them independently.
+
+## Desktop Studio
+
+![Desktop Studio with live previews for Waves, Murmuration, retro players and Fluid](docs/images/desktop-studio.png)
+
+**Visualizer → Studio** contains twelve additional styles. **Desktop Studio → Widgets** toggles the individual desktop cards. Listening statistics accumulate locally while the Stats card is active. The weather card sends the selected city and its coordinates to Open-Meteo. The optional cover search sends artist and title to iTunes and, if needed, Deezer.
+
+Use **Effects** for wallpaper, screen edges and cursor effects. Desktop placement and global pointer visibility depend on the compositor. **Clock** controls the separate desktop clock. **Profiles** imports and exports layouts and schedules saved profiles by local time or Linux process name. Shared layouts preserve the recipient's audio source and player. **System** includes the audio meter, optional COSMIC shortcuts, local lyrics folder and system package checks through APT.
 
 ## Display lyrics
 
@@ -95,7 +103,7 @@ Sonora passes a new key to Soloist through standard input. Soloist stores the ke
 | `sonora --fullscreen` | Toggle fullscreen in the running instance |
 | `sonora --quit` | Exit Sonora |
 
-Window shortcuts yield to text entry. Closing the dashboard exits Sonora, removes its overlays and stops audio capture. You can assign the command-line actions to shortcuts in your desktop settings.
+Window shortcuts yield to text entry. Closing the dashboard keeps Sonora running when the tray is available and background mode is enabled. Choose **Quit** in the tray or **Desktop Studio → System** to stop it. You can assign the command-line actions to shortcuts in your desktop settings.
 
 ## Troubleshooting
 

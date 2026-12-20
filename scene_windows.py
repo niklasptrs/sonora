@@ -1,5 +1,7 @@
 """Transparent companion windows for Sonora's desktop scene."""
 import math
+import effects
+from desktop_settings import CARDS
 import cairo
 import gi
 gi.require_version('Gtk','3.0')
@@ -37,8 +39,12 @@ class SceneWindow(Gtk.Window):
         super().__init__(title='Sonora · '+kind)
         self.app, self.kind, self.monitor = app,kind,monitor
         self.render_state = None
+        self.covered = False
+        self.add_events(Gdk.EventMask.VISIBILITY_NOTIFY_MASK)
+        self.connect('visibility-notify-event', self.visibility)
         self.drag = None
         self.edge = kind in ('top','bottom','left','right')
+        self.surface = kind in ('wall','pointer')
         self.layer = bool(GtkLayerShell and 'Wayland' in type(self.get_display()).__name__
                           and GtkLayerShell.is_supported())
         self.set_decorated(False)
@@ -56,17 +62,26 @@ class SceneWindow(Gtk.Window):
         self.add(self.area)
         self.get_style_context().add_class('desktop-ring')
         rect = monitor.get_geometry()
-        if self.edge:
+        if self.surface:
+            size = rect.width, rect.height
+            self.x = self.y = 0
+        elif self.edge:
             horizontal = kind in ('top','bottom')
             size = (rect.width,12) if horizontal else (12,rect.height-24)
             self.x = rect.width-size[0] if kind=='right' else 0
             self.y = rect.height-size[1] if kind=='bottom' else (0 if horizontal else 12)
         else:
             size = (min(rect.width,app.settings['lyrics_width']),150) if kind=='lyrics' else (308,100)
+            if kind in CARDS:
+                size = (320,156)
             self.x,self.y = (app.settings[kind+'_x'],app.settings[kind+'_y'])
             if (self.x,self.y)==(-1,-1):
                 self.x = int(rect.width*(.09 if kind=='lyrics' else .035))
                 self.y = int(rect.height*(.34 if kind=='lyrics' else .67))
+                if kind in CARDS:
+                    index = CARDS.index(kind)
+                    self.x = 24 + (index // 4) * 334
+                    self.y = 20 + (index % 4) * 166
         self.area.set_size_request(*map(int,size))
         if self.layer:
             GtkLayerShell.init_for_window(self)
@@ -77,7 +92,7 @@ class SceneWindow(Gtk.Window):
                 GtkLayerShell.set_anchor(self,edge,True)
         self.update_layer()
         self.place(self.x,self.y)
-        if self.edge:
+        if self.edge or self.surface:
             self.connect('realize',lambda *_: self.get_window().input_shape_combine_region(cairo.Region(),0,0))
         else:
             self.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK |
@@ -87,8 +102,11 @@ class SceneWindow(Gtk.Window):
             self.connect('button-release-event',self.release)
         self.show_all()
 
+    def visibility(self, _, event):
+        self.covered = event.state == Gdk.VisibilityState.FULLY_OBSCURED
+
     def update_layer(self):
-        desktop = self.app.settings['widget_placement']=='Desktop'
+        desktop = self.kind=='wall' or (not self.surface and not self.edge and self.app.settings['widget_placement']=='Desktop')
         if self.layer:
             GtkLayerShell.set_layer(self,GtkLayerShell.Layer.BOTTOM if desktop else GtkLayerShell.Layer.TOP)
         else:
@@ -154,14 +172,11 @@ class SceneWindow(Gtk.Window):
         cr.set_operator(cairo.OPERATOR_OVER)
         w,h=area.get_allocated_width(),area.get_allocated_height()
         palette=self.app.scene_palette()
+        if self.surface or self.kind in CARDS:
+            effects.draw_scene(self,cr,w,h,palette)
+            return
         if self.edge:
-            endpoints={'top':(0,0,0,h),'bottom':(0,h,0,0),'left':(0,0,w,0),'right':(w,0,0,0)}
-            field=cairo.LinearGradient(*endpoints[self.kind])
-            field.add_color_stop_rgba(0,*palette[0],.23+.45*self.app.scene_bass)
-            field.add_color_stop_rgba(.35,*palette[1],.12+.20*self.app.scene_bass)
-            field.add_color_stop_rgba(1,*palette[1],0)
-            cr.set_source(field)
-            cr.paint()
+            effects.edge(self,cr,w,h,palette)
             return
         media=self.app.current_media()
         if self.kind=='lyrics':
@@ -171,11 +186,19 @@ class SceneWindow(Gtk.Window):
             position=self.app.track_position()[0]+round(self.app.settings['lyrics_offset']*1000)
             line=self.app.lyrics_data.line_at(position) if self.app.lyrics_data else None
             active=line.highlighted_bytes(position) if line else 0
+            mode=self.app.settings['lyrics_motion']
+            if line and mode=='Karaoke':
+                active=self.app.lyrics_data.highlight(position)
+            if line and mode=='Stack':
+                index=self.app.lyrics_data.index_at(position)
+                for j,other in enumerate(self.app.lyrics_data.lines[index+1:index+3]):
+                    self.label(cr,other.text,8,size*(2+j),w-16,size*.65,(1,1,1,.6-j*.2))
             for offset,colour in ((2,(0,0,0,.8)),(0,(.98,.98,.98,1))):
                 self.label(cr,text,8+frame.dx+offset,8+frame.dy+offset,w-16,size,
                            (*colour[:3],colour[3]*frame.opacity),True,self.app.settings['lyrics_align'],3,(active,palette[0]) if not offset else None)
         else:
-            rounded(cr,1,1,w-2,h-2,18)
+            if self.app.settings['glass']:
+                rounded(cr,1,1,w-2,h-2,18)
             cr.set_source_rgba(.045,.048,.063,.92)
             cr.fill_preserve()
             cr.set_source_rgba(*palette[0],.45)

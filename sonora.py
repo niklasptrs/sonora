@@ -18,7 +18,7 @@ from desktop_settings import atomic_write, ProfileStore, ProfileError, validate_
 from audio_engine import Audio, spectrum, VisualResponse
 from scene_media import album_palette, load_art, mpris_upcoming
 from scene_windows import SceneWindow
-from desktop_widget import DesktopRing, protect_settings_from_scroll
+from desktop_widget import DesktopRing, GtkLayerShell, protect_settings_from_scroll
 from visualizer_panel import build_visualizer_panel
 from lyrics import animated_line, load_lyrics, LyricsClient, LyricsError
 from types import SimpleNamespace
@@ -28,6 +28,11 @@ gi.require_version('Gtk', '3.0')
 gi.require_version('PangoCairo', '1.0')
 from gi.repository import Gtk, Gdk, Gio, GLib, Pango, GdkPixbuf
 import numpy as np
+
+import effects
+import services
+from studio import Studio
+from desktop_settings import CARDS, EXTRA_STYLES
 
 STYLES = CHOICES['style']
 THEMES = {'Nebula': ('#6366f1', '#a855f7', '#ec4899'),
@@ -164,10 +169,16 @@ class Visual(Gtk.DrawingArea):
         self.last_frame = time.monotonic()
         self.last_draw = 0
         self.values = np.zeros(64)
+        self.covered = False
+        self.add_events(Gdk.EventMask.VISIBILITY_NOTIFY_MASK)
+        self.connect('visibility-notify-event', self.visibility)
         self.connect('draw', self.draw)
         self.set_size_request(120, 75) if mini and not desktop else self.set_size_request(200, 150)
         self.frame = GLib.timeout_add(round(1000 / app.settings['fps']), self.tick)
         self.connect('destroy', self.cleanup)
+
+    def visibility(self, _, event):
+        self.covered = event.state == Gdk.VisibilityState.FULLY_OBSCURED
 
     def cleanup(self, *_):
         if self.frame:
@@ -175,6 +186,8 @@ class Visual(Gtk.DrawingArea):
             self.frame = None
 
     def tick(self):
+        if self.covered and self.app.settings['pause_covered']:
+            return True
         if self.get_mapped() and not (self.get_toplevel() is self.app and self.app.obscured):
             now = time.monotonic()
             with self.app.audio.lock:
@@ -182,7 +195,7 @@ class Visual(Gtk.DrawingArea):
             lyrics_in_fullscreen = (self.app.full and not self.desktop and not self.mini
                                     and self.app.settings['fullscreen_lyrics'] and self.app.lyrics_data)
             timed_stage = (self.style_override or self.app.settings['style']) == 'Album-Bühne' and self.app.lyrics_data
-            if quiet and not timed_stage and not lyrics_in_fullscreen and self.values.max() < .001 and now - self.last_draw < 1:
+            if quiet and not timed_stage and not lyrics_in_fullscreen and self.values.max() < .001 and now - self.last_draw < .05:
                 return True
             self.last_draw = now
             self.queue_draw()
@@ -303,9 +316,9 @@ class Visual(Gtk.DrawingArea):
         layout.set_height(-2)
         layout.set_ellipsize(Pango.EllipsizeMode.END)
         layout.set_alignment(Pango.Alignment.LEFT if wide else Pango.Alignment.CENTER)
-        if line and line.cues:
+        if line and (line.cues or self.app.settings['lyrics_motion'] == 'Karaoke'):
             attr = Pango.attr_foreground_new(*(int(c*65535) for c in palette[0]))
-            attr.end_index = min(line.highlighted_bytes(position), len(text.encode()))
+            attr.end_index = min(lyrics.highlight(position), len(text.encode()))
             attrs = Pango.AttrList()
             attrs.insert(attr)
             layout.set_attributes(attrs)
@@ -323,6 +336,10 @@ class Visual(Gtk.DrawingArea):
         cr.move_to(x, y)
         cr.set_source_rgb(.98, .97, .94)
         PangoCairo.show_layout(cr, layout)
+        if line and self.app.settings['lyrics_motion']=='Stack':
+            index = lyrics.index_at(position)
+            for i, other in enumerate(lyrics.lines[index+1:index+3]):
+                self._label(cr, other.text, x, y+layout.get_pixel_size()[1]+10+i*20, column, 14, palette[2])
         if frame:
             cr.pop_group_to_source()
             cr.paint_with_alpha(frame.opacity)
@@ -436,7 +453,14 @@ class Visual(Gtk.DrawingArea):
         for i, c in enumerate(palette):
             grad.add_color_stop_rgb(i/2, *c)
         cr.set_line_cap(cairo.LINE_CAP_ROUND)
-        if style in ('Ring', 'Album-Bühne'):
+        below_cover = full and self.app.cover is not None and style not in ('Ring','Halo','Album-Bühne')
+        if below_cover:
+            cr.save()
+            cr.translate(0, plot_height*.66)
+            cr.scale(1,.34)
+        if style in EXTRA_STYLES:
+            effects.render(self, cr, style, w, plot_height, palette, v, wave, now, bass)
+        elif style in ('Ring', 'Album-Bühne'):
             # Mirrored spectrum gives bass, voices and highs their own arcs.
             half = np.interp(np.linspace(0, 63, max(8, len(v)//2)), np.arange(64), self.values)
             ring = np.concatenate((half, half[::-1]))
@@ -554,10 +578,15 @@ class Visual(Gtk.DrawingArea):
                     cr.move_to(tail_x,tail_y)
                     cr.line_to(x,y)
                     cr.stroke()
+        if below_cover:
+            cr.restore()
         if stage and (not self.mini or self.desktop) and not (self.desktop and s['detached_lyrics']):
             self._stage_words(cr, w, plot_height, wide, palette)
         show_cover = s.get('widget_cover', True) if self.desktop else s['layout'] != 'Text only'
-        if (stage or (style in ('Ring', 'Halo') and show_cover)) and self.app.cover is not None:
+        if full and not stage and style not in ('Ring', 'Halo') and self.app.cover is not None:
+            size = side*.34
+            self._cover(cr, cx-size/2, cy-size/2, size)
+        if (stage or (style in ('Ring', 'Halo') and (show_cover or full))) and self.app.cover is not None:
             size = radius*1.82
             self._cover(cr, cx-size/2, cy-size/2, size, circular=True)
         elif style in ('Ring', 'Halo') and not self.desktop and not self.mini:
@@ -573,8 +602,8 @@ class Visual(Gtk.DrawingArea):
                 self.text(cr, datetime.datetime.now().strftime('%H:%M'), 32, 24, 18, (.55,.65,.66))
             if s['now_playing']:
                 media = self.app.current_media()
-                self.text(cr, media.title, 40, h-110, 23, align=True)
-                self.text(cr, media.artist, 40, h-68, 12, (.6,.7,.71), True)
+                self.text(cr, media.title, 32, 54, 23)
+                self.text(cr, media.artist, 32, 88, 12, (.6,.7,.71))
             if s['fullscreen_lyrics'] and not stage:
                 frame = self.app.lyrics_frame()
                 if frame.text:
@@ -588,7 +617,40 @@ class Visual(Gtk.DrawingArea):
 
 
 class Clock(Gtk.DrawingArea):
-    text = Visual.text
+    def text(self, cr, text, x, y, size, colour, align):
+        from gi.repository import PangoCairo
+        s = self.app.settings
+        family = {'Modern':'Sans', 'Condensed':'DejaVu Sans Condensed', 'Serif':'Serif',
+                  'Mono':'Monospace', 'Handwritten':'Chancery'}[s['clock_font']]
+        font = Pango.FontDescription(family)
+        if s['clock_bold']:
+            font.set_weight(Pango.Weight.BOLD)
+        font.set_absolute_size(round(Pango.SCALE * size * s['clock_scale']))
+        layout = self.create_pango_layout(text)
+        layout.set_font_description(font)
+        attrs = Pango.AttrList()
+        attrs.insert(Pango.attr_letter_spacing_new(round(s['clock_spacing'] * Pango.SCALE)))
+        layout.set_attributes(attrs)
+        width, height = layout.get_pixel_size()
+        cr.save()
+        fit = min(1., self.get_allocated_width()*.95/max(1,width))
+        cr.translate((self.get_allocated_width()-width*fit)/2, y)
+        cr.scale(fit, fit)
+        if s['clock_shadow']:
+            cr.move_to(2, 3)
+            cr.set_source_rgba(0,0,0,.7)
+            PangoCairo.show_layout(cr, layout)
+        cr.move_to(0,0)
+        PangoCairo.layout_path(cr, layout)
+        if s['clock_glow']:
+            for radius in (12, 8, 4):
+                cr.set_line_width(radius)
+                cr.set_source_rgba(*colour,.1)
+                cr.stroke_preserve()
+        cr.set_source(self.ink)
+        cr.fill()
+        cr.restore()
+
 
     def __init__(self, app):
         super().__init__()
@@ -605,13 +667,23 @@ class Clock(Gtk.DrawingArea):
     def draw(self, _, cr):
         now = datetime.datetime.now()
         w, h = self.get_allocated_width(), self.get_allocated_height()
-        colour = palette_for(self.app)[0]
-        cr.set_source_rgb(.05, .05, .08)
+        import cairo
+        s = self.app.settings
+        colours = palette_for(self.app) if s['clock_colour']=='Theme' else [rgb(s['clock_first']), rgb(s['clock_last'])]
+        colour = colours[0]
+        self.ink = cairo.LinearGradient(0,0,max(1,w*.6),0)
+        self.ink.add_color_stop_rgb(0,*colour)
+        self.ink.add_color_stop_rgb(1,*(colour if s['clock_colour']=='Solid' else colours[-1]))
+        cr.save()
+        cr.set_operator(cairo.OPERATOR_SOURCE)
+        cr.set_source_rgba(.05,.05,.08,1 if s['clock_placement']=='Normal' else 0)
         cr.paint()
-        style = self.app.settings['clock_style']
+        cr.restore()
+        hour_fmt = '%H' if s['clock_24'] else '%I'
+        style = s['clock_style']
         if style == 'Analog':
             x, y, r = w/2, h*.45, min(w,h)*.32
-            cr.set_source_rgb(*colour)
+            cr.set_source(self.ink)
             cr.set_line_width(2)
             cr.arc(x,y,r,0,math.tau)
             cr.stroke()
@@ -620,15 +692,15 @@ class Clock(Gtk.DrawingArea):
                 cr.move_to(x+math.sin(a)*r*.88,y-math.cos(a)*r*.88)
                 cr.line_to(x+math.sin(a)*r*.97,y-math.cos(a)*r*.97)
                 cr.stroke()
-            for value, length, width in [((now.hour%12+now.minute/60)/12,.55,4), ((now.minute+now.second/60)/60,.8,2), (now.second/60,.9,1)]:
+            for value, length, width in [((now.hour%12+now.minute/60)/12,.55,4), ((now.minute+now.second/60)/60,.8,2), (now.second/60,.9,1)][:3 if s['clock_seconds'] else 2]:
                 a=value*math.tau
                 cr.set_line_width(width)
                 cr.move_to(x,y)
                 cr.line_to(x+math.sin(a)*r*length,y-math.cos(a)*r*length)
                 cr.stroke()
         elif style == 'Stacked':
-            self.text(cr, now.strftime('%H'), 0, h*.08, 38, colour, True)
-            self.text(cr, now.strftime('%M'), 0, h*.38, 38, colour, True)
+            self.text(cr, now.strftime(hour_fmt), 0, h*.08, 38, colour, True)
+            self.text(cr, now.strftime('%M:%S' if s['clock_seconds'] else '%M'), 0, h*.38, 38, colour, True)
         elif style == 'Words':
             words = ('zwölf','eins','zwei','drei','vier','fünf','sechs','sieben','acht','neun','zehn','elf')
             hour = words[now.hour%12]+' Uhr'
@@ -640,8 +712,13 @@ class Clock(Gtk.DrawingArea):
             self.text(cr, hour, 0, h*.26, 25, colour, True)
             self.text(cr, minute, 0, h*.48, 16, colour, True)
         else:
-            self.text(cr, now.strftime('%H:%M' if style == 'Minimal' else '%H:%M:%S'), 0, h*.28, 32, colour, True)
-        self.text(cr, now.strftime('%d.%m.%Y'), 0, h*.8, 12, (.6,.6,.7), True)
+            pattern = hour_fmt + (':%M:%S' if s['clock_seconds'] else ':%M')
+            if not s['clock_24']:
+                pattern += ' %p'
+            self.text(cr, now.strftime(pattern), 0, h*.28, 26 if style=='Minimal' else 38, colour, True)
+        if s['clock_date'] != 'Off':
+            pattern = '%A, %d. %B %Y' if s['clock_date']=='Long' else '%d.%m.%Y'
+            self.text(cr, now.strftime(pattern), 0, h*.8, 12, colour, True)
 
 
 CSS = b'''
@@ -713,6 +790,13 @@ scale value { color: #a6a2af; }
 notebook, stack { background: #0a0a0e; }
 notebook header { background: #111117; border-color: #272731; }
 notebook tab:checked { background: #292232; }
+.sidebar { background: #0e0e14; border-right: 1px solid #252431; }
+button.nav:checked { background: #29223e; border-color: #41365b; }
+button.suggested-action, button.play { background-image: linear-gradient(110deg,#7146dc,#a441c8); }
+.card { background: #16161f; border: 1px solid #2c2b39; border-radius: 16px; }
+levelbar block.filled { background: #bd8cff; border-color: #bd8cff; }
+checkbutton check:checked { background: #9663ec; border-color: #9663ec; color: white; }
+notebook header { border-radius: 12px; padding: 3px; }
 '''
 
 
@@ -763,7 +847,7 @@ class App(Gtk.Window):
             self.media.title = 'Midnight, in colour'
             self.media.artist = 'Sonora · Design preview'
             self.demo_timer = GLib.timeout_add(70, self.demo_frame)
-        self.set_default_size(1180, 780)
+        self.set_default_size(1100, 740)
         self.set_size_request(900, 620)
         self.set_position(Gtk.WindowPosition.CENTER)
         self.connect('destroy', self.quit)
@@ -808,6 +892,7 @@ class App(Gtk.Window):
             ('lyrics', 'Lyrics', 'view-list-symbolic'),
             ('soloist', 'Verbindungen', 'network-wired-symbolic'),
             ('settings', 'Einstellungen', 'preferences-system-symbolic'),
+            ('studio', 'Desktop Studio', 'applications-graphics-symbolic'),
         )
         self.nav_captions = {}
         for name, label, icon in destinations:
@@ -900,16 +985,22 @@ class App(Gtk.Window):
         self.stack.add_named(self.preferences(), 'settings')
         self.stack.add_named(self.scroll_page(self.soloist_page()), 'soloist')
         self.stack.add_named(self.lyrics_page(), 'lyrics')
+        self.studio = Studio(self, CONFIG.parent)
+        self.stack.add_named(self.studio.build(), 'studio')
         protect_settings_from_scroll(self.stack)
         self.stack.connect('notify::visible-child-name', self.navigation_changed)
         self.navigation_changed()
         self.apply_language()
         self.refresh_timer = GLib.timeout_add_seconds(1, self.refresh)
-        self.refresh()
         self.tray = Gtk.StatusIcon.new_from_icon_name('audio-x-generic')
         self.tray.set_tooltip_text('Sonora · Musik & Visualizer')
         self.tray.connect('activate', lambda *_: self.present())
         self.tray.connect('popup-menu', self.tray_menu)
+        self.connect('delete-event', self.close_dashboard)
+        self.studio.sync()
+        if self.settings['clock_visible']:
+            self.open_clock()
+        self.refresh()
 
         if not demo and self.auto_soloist.get_active():
             self.run_soloist_setup()
@@ -1008,12 +1099,33 @@ class App(Gtk.Window):
         scroll.add(content)
         return scroll
 
+    def close_dashboard(self, *_):
+        if not self.demo and self.settings['background_mode'] and self.tray.is_embedded():
+            if self.full:
+                self.fullscreen_toggle()
+            self.hide()
+            return True
+        return False
+
     def tray_menu(self, icon, button, timestamp):
         menu = Gtk.Menu()
-        for text, fn in [('Dashboard', lambda *_: self.present()), ('Widget', self.open_widget), ('Uhr', self.open_clock), ('Beenden', lambda *_: self.destroy())]:
+        for text, fn in [('Dashboard', lambda *_: self.present()), ('Widget', lambda *_: self.change('ring_enabled', not self.settings['ring_enabled'])), ('Uhr', self.open_clock), ('Beenden', lambda *_: self.destroy())]:
             item = Gtk.MenuItem(label=text)
             item.connect('activate', fn)
             menu.append(item)
+        if self.studio.install.get_sensitive():
+            item = Gtk.MenuItem(label='Update installieren')
+            item.connect('activate', self.studio.upgrade)
+            menu.append(item)
+        for name in self.profiles.list():
+            item = Gtk.MenuItem(label=name)
+            item.connect('activate', lambda _, key=name: self.studio.apply(self.profiles.load(key)))
+            menu.append(item)
+        for key in (*CARDS, 'queue_card', 'detached_lyrics', 'edge_glow', 'clock_visible'):
+            if self.settings[key]:
+                item = Gtk.MenuItem(label='×  ' + key)
+                item.connect('activate', lambda _, k=key: self.change(k, False))
+                menu.append(item)
         self.ui.apply(menu)
         menu.show_all()
         menu.popup(None, None, Gtk.StatusIcon.position_menu, icon, button, timestamp)
@@ -1104,7 +1216,7 @@ class App(Gtk.Window):
             self.auto_lyrics_track = None
             if button.get_active():
                 try:
-                    self.lyrics_client = LyricsClient('Sonora/0.8.0 (' + contact.get_text().strip() + ')')
+                    self.lyrics_client = LyricsClient('Sonora/0.9.0 (' + contact.get_text().strip() + ')')
                     self.lyrics_contact = contact.get_text().strip()
                 except LyricsError as exc:
                     button.set_active(False)
@@ -1177,7 +1289,7 @@ class App(Gtk.Window):
             return
         try:
             if contact != self.lyrics_contact or self.lyrics_client is None:
-                self.lyrics_client = LyricsClient('Sonora/0.8.0 ('+contact+')')
+                self.lyrics_client = LyricsClient('Sonora/0.9.0 ('+contact+')')
                 self.lyrics_contact = contact
         except LyricsError as exc:
             self.ui.message(self.lyrics_status, str(exc))
@@ -1207,6 +1319,10 @@ class App(Gtk.Window):
                 return False
             if data:
                 self.set_lyrics(data)
+                try:
+                    services.cache_lyrics(CONFIG.parent, track, data)
+                except OSError as exc:
+                    self.lyrics_status.set_text(str(exc))
             else:
                 self.ui.message(self.lyrics_status, error or 'Keine Lyrics für diesen Titel gefunden')
             return False
@@ -1412,6 +1528,10 @@ class App(Gtk.Window):
                 value = self.settings[key]
                 if isinstance(widget, Gtk.ComboBoxText):
                     widget.set_active_id(value)
+                elif isinstance(widget, Gtk.ColorButton):
+                    colour = Gdk.RGBA()
+                    colour.parse(value)
+                    widget.set_rgba(colour)
                 elif isinstance(widget, Gtk.Scale):
                     widget.set_value(value)
                 elif isinstance(widget, Gtk.ToggleButton):
@@ -1468,15 +1588,7 @@ class App(Gtk.Window):
                 return
             try:
                 values = self.profiles.load(chosen)
-                previous_source = self.settings['source']
-                self.settings.update(values)
-                self.sync_controls()
-                self.change('fps', values['fps'])
-                self.change('opacity', values['opacity'])
-                self.change('ring_enabled', values['ring_enabled'])
-                if previous_source != values['source'] and not self.demo:
-                    self.audio.stop()
-                    self.audio = Audio(values['source'])
+                self.studio.apply(values)
                 self.ui.message(status, 'Profil geladen: '+chosen)
             except (OSError, ProfileError) as exc:
                 self.ui.message(status, str(exc))
@@ -1690,6 +1802,16 @@ class App(Gtk.Window):
         if self.syncing_settings:
             return
         self.settings[key] = int(value) if key in ('fps', 'density', 'widget_size') else value
+        if key in ('clock_visible', 'clock_placement'):
+            if self.clock_window and (key == 'clock_placement' or not value):
+                self.clock_window.destroy()
+            if self.settings['clock_visible']:
+                self.open_clock()
+        if self.clock_window and key.startswith('clock_'):
+            self.clock_window.set_opacity(self.settings['clock_alpha'])
+            self.clock_window.queue_draw()
+        if key in ('wall', 'pointer', 'span', 'fps'):
+            self.studio.sync()
         if key == 'ring_enabled':
             if value:
                 self.open_widget()
@@ -1707,7 +1829,7 @@ class App(Gtk.Window):
                     GLib.source_remove(visual.frame)
                     visual.frame = GLib.timeout_add(round(1000 / self.settings['fps']), visual.tick)
         if key == 'opacity':
-            for window in (self.widget_window, self.clock_window):
+            for window in (self.widget_window,):
                 if window:
                     window.set_opacity(value)
         if self.widget_window:
@@ -1719,7 +1841,7 @@ class App(Gtk.Window):
                 self.widget_window.set_visible(visible)
             else:
                 ring.settings_changed(key)
-        if key in ('ring_enabled','queue_card','detached_lyrics','edge_glow','widget_placement','widget_above','fps'):
+        if key in CARDS or key in ('ring_enabled','queue_card','detached_lyrics','edge_glow','panel_spectrum','widget_placement','widget_above','fps'):
             self.sync_scene()
         self.sync_controls()
         self.save()
@@ -1811,12 +1933,15 @@ class App(Gtk.Window):
         visible = not self.closing and (not self.settings['ring_enabled'] or (ring and ring.get_visible()))
         wanted = set()
         if visible:
+            wanted.update(kind for kind in CARDS if self.settings[kind])
             if self.settings['queue_card']:
                 wanted.add('queue')
             if self.settings['detached_lyrics']:
                 wanted.add('lyrics')
             if self.settings['edge_glow']:
                 wanted.update(('top','bottom','left','right'))
+            if self.settings['panel_spectrum']:
+                wanted.add('bottom')
         for kind in set(self.scene_windows)-wanted:
             self.scene_windows.pop(kind).destroy()
         if wanted:
@@ -1835,9 +1960,13 @@ class App(Gtk.Window):
                 self.scene_windows[kind] = SceneWindow(self,kind,monitor)
             for win in self.scene_windows.values():
                 win.update_layer()
-        animated = wanted - {'queue'}
+        animated = wanted - {'queue','Stats','Calendar','Weather','System','Disk','Track'}
+        if animated and self.scene_timer and self.scene_rate != self.settings['fps']:
+            GLib.source_remove(self.scene_timer)
+            self.scene_timer = 0
         if animated and not self.scene_timer:
-            self.scene_timer = GLib.timeout_add(40,self.tick_scene)
+            self.scene_rate = self.settings['fps']
+            self.scene_timer = GLib.timeout_add(round(1000/min(30,self.scene_rate)),self.tick_scene)
         elif not animated and self.scene_timer:
             GLib.source_remove(self.scene_timer)
             self.scene_timer = 0
@@ -1847,14 +1976,19 @@ class App(Gtk.Window):
             level = min(1.,float(np.mean(self.audio.levels[:14]))**.5*4)
         self.scene_bass += (level-self.scene_bass)*.4
         for kind,win in self.scene_windows.items():
-            if kind=='queue':
+            if kind=='queue' or (win.covered and self.settings['pause_covered']):
+                continue
+            if kind in ('Stats', 'Calendar', 'Weather', 'System', 'Disk','Track'):
+                continue
+            if kind in CARDS or win.edge:
+                win.area.queue_draw()
                 continue
             if kind=='lyrics':
                 win.area.set_size_request(int(self.settings['lyrics_width']),int(self.settings['lyrics_font_size']*4.8+32))
             if kind == 'lyrics':
                 position = self.track_position()[0] + round(self.settings['lyrics_offset']*1000)
                 line = self.lyrics_data.line_at(position) if self.lyrics_data else None
-                active = line.highlighted_bytes(position) if line else 0
+                active = self.lyrics_data.highlight(position) if line else 0
                 state = (self.lyrics_frame(), active, self.current_media().title, self.settings['lyrics_align'],
                          self.settings['lyrics_width'], self.settings['lyrics_font_size'], bool(self.lyrics_data))
             else:
@@ -1877,6 +2011,10 @@ class App(Gtk.Window):
         if self.lyrics_data and self.lyrics_key != (media.title, media.artist):
             self.set_lyrics(None)
             self.ui.message(self.lyrics_status, 'Titel gewechselt · passende Lyrics öffnen oder suchen')
+        self.studio.refresh(media)
+        for kind in ('Stats', 'Calendar', 'Weather', 'System', 'Disk', 'Track'):
+            if kind in self.scene_windows:
+                self.scene_windows[kind].area.queue_draw()
         self.refresh_queue(media)
         if 'queue' in self.scene_windows:
             card = self.scene_windows['queue']
@@ -1898,6 +2036,7 @@ class App(Gtk.Window):
             if not self.soloist_volume.has_focus():
                 self.soloist_volume.set_value(state.get('volume', 50))
         url = entity_info(self.soloist.state.get('item'))['cover'] if self.soloist.ready else (self.media.art_url if self.media.name else '')
+        url = self.studio.cover(url, media)
         if url != self.cover_requested:
             self.request_cover(url)
         self.ui.message(self.status, self.audio.status)
@@ -1945,9 +2084,16 @@ class App(Gtk.Window):
         state = event.state & Gtk.accelerator_get_default_mod_mask()
         if (not self.full and not event.state & Gdk.ModifierType.MOD5_MASK
                 and state == Gdk.ModifierType.CONTROL_MASK
-                and Gdk.KEY_1 <= event.keyval <= Gdk.KEY_5):
+                and Gdk.KEY_1 <= event.keyval <= Gdk.KEY_6):
             self.stack.set_visible_child_name(tuple(self.nav_buttons)[event.keyval - Gdk.KEY_1])
             return True
+        if state == (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.MOD1_MASK):
+            if event.keyval == Gdk.KEY_m:
+                self.change('ring_enabled', not self.settings['ring_enabled'])
+                return True
+            if event.keyval == Gdk.KEY_f:
+                self.fullscreen_toggle()
+                return True
         if event.state & (Gdk.ModifierType.MOD5_MASK | Gdk.ModifierType.MOD1_MASK |
                           Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SUPER_MASK):
             return False
@@ -1983,9 +2129,69 @@ class App(Gtk.Window):
             self.clock_window.present()
             return
         window = Gtk.Window(title='Sonora · Uhr')
-        window.set_default_size(360, 240)
-        window.set_type_hint(Gdk.WindowTypeHint.UTILITY)
-        window.set_opacity(self.settings['opacity'])
+        s = self.settings
+        s['clock_visible'] = True
+        self.sync_controls()
+        self.save()
+        window.set_default_size(int(s['clock_w']), int(s['clock_h']))
+        layer = (s['clock_placement'] != 'Normal' and GtkLayerShell and
+                 'Wayland' in type(window.get_display()).__name__ and GtkLayerShell.is_supported())
+        if layer:
+            GtkLayerShell.init_for_window(window)
+            GtkLayerShell.set_namespace(window, 'sonora-clock')
+            GtkLayerShell.set_layer(window, GtkLayerShell.Layer.BOTTOM if s['clock_placement']=='Desktop'
+                                    else GtkLayerShell.Layer.TOP)
+            edges = (GtkLayerShell.Edge.LEFT, GtkLayerShell.Edge.TOP)
+            for edge, key in zip(edges, ('clock_x','clock_y')):
+                GtkLayerShell.set_anchor(window, edge, True)
+                GtkLayerShell.set_margin(window, edge, max(0, int(s[key])))
+            window.add_events(Gdk.EventMask.BUTTON_RELEASE_MASK | Gdk.EventMask.POINTER_MOTION_MASK)
+            def motion(_, event):
+                if not getattr(window, 'drag', None):
+                    return
+                x, y, resize = window.drag
+                if resize:
+                    window.resize(max(120,int(event.x+8)), max(80,int(event.y+8)))
+                else:
+                    for edge, key, delta in zip(edges, ('clock_x','clock_y'), (event.x-x,event.y-y)):
+                        s[key] = max(0, int(s[key]+delta))
+                        GtkLayerShell.set_margin(window, edge, s[key])
+            window.connect('motion-notify-event', motion)
+            window.connect('button-release-event', lambda *_: setattr(window, 'drag', None))
+        if s['clock_placement'] != 'Normal':
+            window.set_decorated(False)
+            window.set_skip_taskbar_hint(True)
+            window.set_app_paintable(True)
+            window.get_style_context().add_class('desktop-widget')
+            rgba = window.get_screen().get_rgba_visual()
+            if rgba:
+                window.set_visual(rgba)
+            if not layer:
+                if s['clock_placement'] == 'Desktop':
+                    self.desktop_mode(window)
+                else:
+                    window.set_keep_above(True)
+            window.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
+            def drag(_, event):
+                if event.button == 1:
+                    resize = event.x > window.get_allocated_width()-28 and event.y > window.get_allocated_height()-28
+                    if layer:
+                        window.drag = (event.x, event.y, resize)
+                    elif resize:
+                        window.begin_resize_drag(Gdk.WindowEdge.SOUTH_EAST, 1, int(event.x_root), int(event.y_root), event.time)
+                    else:
+                        window.begin_move_drag(1, int(event.x_root), int(event.y_root), event.time)
+            window.connect('button-press-event', drag)
+        if not layer and (s['clock_x'], s['clock_y']) != (-1,-1):
+            window.move(int(s['clock_x']), int(s['clock_y']))
+        def configure(_, event):
+            s.update(clock_w=max(120,min(4096,event.width)), clock_h=max(80,min(2160,event.height)),
+                     clock_x=s['clock_x'] if layer else event.x, clock_y=s['clock_y'] if layer else event.y)
+        window.connect('configure-event', configure)
+        window.connect('delete-event', lambda *_: self.change('clock_visible', False) or True)
+        if s['clock_placement'] != 'Desktop':
+            window.set_type_hint(Gdk.WindowTypeHint.UTILITY)
+        window.set_opacity(s['clock_alpha'])
         window.add(Clock(self))
         window.connect('destroy', lambda *_: setattr(self, 'clock_window', None))
         self.clock_window = window
@@ -2034,6 +2240,11 @@ class App(Gtk.Window):
         if self.closing:
             return
         self.closing = True
+        try:
+            self.studio.sync()
+            self.save()
+        except OSError as exc:
+            print(exc, file=sys.stderr)
         if self.contact_timer:
             GLib.source_remove(self.contact_timer)
         self.save_contact()

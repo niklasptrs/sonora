@@ -12,13 +12,13 @@ import subprocess
 import tempfile
 
 project = Path(__import__('sys').argv[1])
-parser = argparse.ArgumentParser(description='Build the Sonora 0.8.0 architecture-all Debian package as the current user.')
-parser.add_argument('output', nargs='?', default=str(project.parent / 'sonora_0.8.0_all.deb'), help='output .deb path')
+parser = argparse.ArgumentParser(description='Build the Sonora 0.9.0 architecture-all Debian package as the current user.')
+parser.add_argument('output', nargs='?', default=str(project.parent / 'sonora_0.9.0_all.deb'), help='output .deb path')
 arguments = parser.parse_args(__import__('sys').argv[2:])
 output = Path(arguments.output).absolute()
 if shutil.which('dpkg-deb') is None:
     parser.exit(1, 'dpkg-deb is required (Debian package: dpkg).\n')
-modules = ('sonora.py', 'soloist_backend.py', 'soloist_setup.py', 'interface_language.py', 'english.json', 'lyrics.py', 'desktop_settings.py', 'audio_engine.py', 'desktop_widget.py', 'scene_media.py', 'scene_windows.py', 'visualizer_panel.py')
+modules = ('sonora.py', 'soloist_backend.py', 'soloist_setup.py', 'interface_language.py', 'english.json', 'lyrics.py', 'desktop_settings.py', 'audio_engine.py', 'desktop_widget.py', 'scene_media.py', 'scene_windows.py', 'visualizer_panel.py', 'effects.py', 'studio.py', 'services.py')
 required = modules + ('run.sh', 'README.md')
 for name in required:
     if not (project / name).is_file():
@@ -62,7 +62,7 @@ with tempfile.TemporaryDirectory(prefix='sonora-deb-') as temporary:
     dependencies = ('python3 (>= 3.10), python3-gi, python3-gi-cairo, '
                     'gir1.2-gtk-3.0, gir1.2-gtklayershell-0.1, python3-numpy, pulseaudio-utils, python3-websocket')
     (control / 'control').write_text(
-        'Package: sonora\nVersion: 0.8.0\nArchitecture: all\n'
+        'Package: sonora\nVersion: 0.9.0\nArchitecture: all\n'
         'Section: sound\nPriority: optional\nMaintainer: Local build\n'
         'Installed-Size: ' + str(math.ceil(installed_bytes / 1024)) + '\n'
         'Depends: ' + dependencies + '\n'

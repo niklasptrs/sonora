@@ -45,6 +45,21 @@ class VisualOptionsTests(unittest.TestCase):
         surface.flush()
         return np.frombuffer(surface.get_data(), dtype=np.uint8).reshape(height, surface.get_stride())[:, :width*4].reshape(height, width, 4).copy()
 
+    def test_studio_styles_render_distinct_frames_at_widget_size(self):
+        from desktop_settings import EXTRA_STYLES
+        self.app.audio.levels[:] = np.linspace(.001, .08, 64)
+        self.app.audio.wave[:] = np.sin(np.linspace(0, 20, 256)) * .2
+        self.app.cover = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, False, 8, 24, 24)
+        self.app.cover.fill(0x508deeff)
+        images = set()
+        for style in EXTRA_STYLES:
+            self.app.settings['style'] = style
+            pixels = self.render()
+            self.assertGreaterEqual(pixels.shape[1], 200)
+            self.assertGreater(np.count_nonzero(pixels[:,:,3]), 100, style)
+            images.add(pixels.tobytes())
+        self.assertEqual(len(images), len(EXTRA_STYLES))
+
     def test_backdrop_changes_surface_without_filling_transparent_corners(self):
         clear = self.render()
         self.app.settings['backdrop'] = 1

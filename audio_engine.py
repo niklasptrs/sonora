@@ -87,6 +87,7 @@ class Audio:
         self.stop_lock = threading.Lock()
         self.stopped = threading.Event()
         self.source = source
+        self.route = None
         self.thread = threading.Thread(target=self.run, daemon=True)
         self.thread.start()
 
@@ -99,6 +100,13 @@ class Audio:
                 if self.stopped.is_set():
                     return
                 source = self.source
+                index = None
+                if source.startswith('app:'):
+                    from services import resolve
+                    source, index = resolve(source)
+                    if source is None:
+                        self.status = 'Warte auf Audio · ' + self.source[4:]
+                        return
                 if not source:
                     try:
                         sink = subprocess.check_output(['pactl', 'get-default-sink'], timeout=3, text=True).strip()
@@ -111,10 +119,12 @@ class Audio:
                         return
                 if self.stopped.is_set():
                     return
+                self.route = (source, index)
                 self.process = subprocess.Popen([
                     'parec', '--raw', '--format=float32le', '--rate=' + str(SAMPLE_RATE),
                     '--channels=1', '--latency-msec=25', '--process-time-msec=10',
                     '--device=' + source,
+                    *(['--monitor-stream=' + index] if index else []),
                 ], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
             self.status = 'Live · ' + source
             history = np.zeros(FFT_SIZE, dtype=np.float32)
@@ -129,8 +139,11 @@ class Audio:
                     self.levels = spectrum(history)
                     self.wave = samples[::2].copy()
             if not self.stopped.is_set():
-                self.status = 'Audioquelle nicht verfügbar. Quelle prüfen und neu verbinden.'
-        except OSError as exc:
+                if self.source.startswith('app:'):
+                    self.status = 'Warte auf Audio · ' + self.source[4:]
+                else:
+                    self.status = 'Audioquelle nicht verfügbar. Quelle prüfen und neu verbinden.'
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
             self.status = 'Audio: ' + str(exc)
         finally:
             self.stop()
