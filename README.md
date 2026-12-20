@@ -4,6 +4,8 @@ Sonora turns the sound playing on your Linux desktop into a live visualizer. You
 
 ![English Visualizer dashboard showing the eight live style previews, palette choices and a larger ring preview](docs/images/visualizer.png)
 
+![Desktop Studio with live previews for Waves, Murmuration, retro players and Fluid](docs/images/desktop-studio.png)
+
 *Screenshots show Sonora 0.9.0. The visualizer and lyrics examples use demo audio and sample lyrics.*
 
 ## Install Sonora
@@ -67,8 +69,6 @@ Sonora passes a new key to Soloist through standard input. Soloist stores the ke
 - The optional track card shows the current song and up to three upcoming tracks when Soloist or the MPRIS player supplies a queue. Drag the card or floating lyrics to place them independently.
 
 ## Desktop Studio
-
-![Desktop Studio with live previews for Waves, Murmuration, retro players and Fluid](docs/images/desktop-studio.png)
 
 **Visualizer → Studio** contains twelve additional styles. **Desktop Studio → Widgets** toggles the individual desktop cards. Listening statistics accumulate locally while the Stats card is active. The weather card sends the selected city and its coordinates to Open-Meteo. The optional cover search sends artist and title to iTunes and, if needed, Deezer.
 
